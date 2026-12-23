@@ -10,6 +10,7 @@ public sealed class ParsedMaterial
     public string Shader { get; init; } = "";
     public string Checksum { get; init; } = "";
     public Dictionary<string, string> TextureReferences { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, float[]> Colors { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -45,11 +46,34 @@ public class UnityMaterialParser
             foreach (Match match in TextureRef.Matches(latin1))
                 parsed.TextureReferences[match.Groups["prop"].Value] = match.Groups["hash"].Value;
 
+            ReadColors(data, parsed);
+
             return parsed;
         }
         catch
         {
             return material;
+        }
+    }
+
+    private static void ReadColors(byte[] data, ParsedMaterial material)
+    {
+        ReadOnlySpan<byte> key = "_Color"u8;
+        for (var i = 0; i + key.Length + 20 <= data.Length; i++)
+        {
+            if (data.AsSpan(i, key.Length).SequenceEqual(key) &&
+                (i + key.Length >= data.Length || !char.IsLetterOrDigit((char)data[i + key.Length])))
+            {
+                var p = i + key.Length;
+                material.Colors["_Color"] = new[]
+                {
+                    BitConverter.ToSingle(data, p),
+                    BitConverter.ToSingle(data, p + 4),
+                    BitConverter.ToSingle(data, p + 8),
+                    BitConverter.ToSingle(data, p + 12)
+                };
+                i += key.Length + 19;
+            }
         }
     }
 

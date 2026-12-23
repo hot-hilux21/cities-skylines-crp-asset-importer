@@ -79,6 +79,8 @@ public partial class MainWindow : Window
         _selectedCrpPath = path;
         DropTitle.Text = Path.GetFileName(path);
         FileInfoText.Text = "Reading asset...";
+        if (string.IsNullOrWhiteSpace(OutputBox.Text))
+            OutputBox.Text = Path.Combine(Path.GetDirectoryName(path) ?? ".", "CRP_Output");
         UpdateConvertButton();
 
         try
@@ -189,6 +191,7 @@ public partial class MainWindow : Window
         TexturePanel.Children.Clear();
         PreviewCountText.Text = "";
         ConversionProgress.Value = 0;
+        StatusText.Foreground = Brush.Parse("#8B93A1");
         AddLog($"Converting {Path.GetFileName(_selectedCrpPath)}...");
 
         var converter = new CoreConverter();
@@ -202,7 +205,9 @@ public partial class MainWindow : Window
 
         try
         {
-            var result = await Task.Run(() => converter.Convert(_selectedCrpPath, OutputBox.Text!, options, progress));
+            var crpPath = _selectedCrpPath;
+            var outputDir = OutputBox.Text!;
+            var result = await Task.Run(() => converter.Convert(crpPath, outputDir, options, progress));
 
             foreach (var warning in result.Warnings) AddLog($"WARN: {warning}");
             foreach (var error in result.Errors) AddLog($"ERROR: {error}");
@@ -212,23 +217,26 @@ public partial class MainWindow : Window
                 _lastOutputDirectory = result.OutputDirectory;
                 OpenOutputButton.IsVisible = true;
                 StatusText.Text = $"Done - {result.Models.Count} models, {result.Textures.Count} textures";
+                StatusText.Foreground = Brush.Parse("#4ADE80");
+                ConversionProgress.Value = 100;
                 AddLog($"Output: {result.OutputDirectory}");
                 LoadTexturePreviews(result.Textures);
             }
             else
             {
                 StatusText.Text = "Conversion finished with errors.";
+                StatusText.Foreground = Brush.Parse("#F87171");
             }
         }
         catch (Exception ex)
         {
             AddLog($"ERROR: {ex.Message}");
             StatusText.Text = "Conversion failed.";
+            StatusText.Foreground = Brush.Parse("#F87171");
         }
         finally
         {
             SetBusy(false);
-            ConversionProgress.Value = 100;
         }
     }
 

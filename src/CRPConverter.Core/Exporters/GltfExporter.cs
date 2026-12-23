@@ -16,6 +16,7 @@ public static class GltfExporter
     public sealed class MaterialData
     {
         public string Name { get; init; } = "material";
+        public float[]? BaseColorFactor { get; init; }
         public byte[]? BaseColorPng { get; init; }
         public byte[]? NormalPng { get; init; }
         public byte[]? MetallicRoughnessPng { get; init; }
@@ -145,6 +146,15 @@ public static class GltfExporter
     {
         var pbr = new JsonObject { ["metallicFactor"] = 0.0, ["roughnessFactor"] = 1.0 };
         var result = new JsonObject { ["name"] = material.Name, ["doubleSided"] = true };
+
+        if (material.BaseColorFactor is { Length: >= 3 } color)
+        {
+            pbr["baseColorFactor"] = new JsonArray(
+                Math.Clamp(color[0], 0f, 1f),
+                Math.Clamp(color[1], 0f, 1f),
+                Math.Clamp(color[2], 0f, 1f),
+                color.Length > 3 ? Math.Clamp(color[3], 0f, 1f) : 1f);
+        }
 
         if (material.BaseColorPng != null)
         {

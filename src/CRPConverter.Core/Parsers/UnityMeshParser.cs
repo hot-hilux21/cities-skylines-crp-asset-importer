@@ -56,10 +56,15 @@ public class UnityMeshParser
             {
                 var indexCount = BitConverter.ToInt32(data, indexCountOffset);
                 var offset = indexCountOffset + 4;
-                for (var i = 0; i < indexCount && offset + 4 <= data.Length; i++, offset += 4)
+                for (var i = 0; i + 2 < indexCount && offset + 11 < data.Length; i += 3, offset += 12)
                 {
-                    var index = BitConverter.ToInt32(data, offset);
-                    if (index >= 0 && index < vertexCount) indices.Add(index);
+                    var a = BitConverter.ToInt32(data, offset);
+                    var b = BitConverter.ToInt32(data, offset + 4);
+                    var c = BitConverter.ToInt32(data, offset + 8);
+                    if (a < 0 || b < 0 || c < 0 || a >= vertexCount || b >= vertexCount || c >= vertexCount) continue;
+                    indices.Add(a);
+                    indices.Add(b);
+                    indices.Add(c);
                 }
             }
 

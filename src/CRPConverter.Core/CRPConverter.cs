@@ -143,7 +143,7 @@ public class CRPConverter
                     {
                         if (options.Format is ModelFormat.Glb or ModelFormat.Both)
                         {
-                            var materialData = BuildGlbMaterial(graph, maps, textureCache);
+                            var materialData = BuildGlbMaterial(graph, maps, textureCache, material);
                             var glbPath = GltfExporter.Export(modelsDir, baseName, parsedMesh, materialData);
                             result.Models.Add(new ExportedFile
                             {
@@ -233,7 +233,7 @@ public class CRPConverter
         options.ExcludedChecksums?.Contains(asset.Checksum) == true;
 
     private GltfExporter.MaterialData? BuildGlbMaterial(CrpAssetGraph graph, List<TextureMap> maps,
-        Dictionary<string, ExtractedTexture?> cache)
+        Dictionary<string, ExtractedTexture?> cache, ParsedMaterial? material)
     {
         if (maps.Count == 0) return null;
 
@@ -304,6 +304,7 @@ public class CRPConverter
         return new GltfExporter.MaterialData
         {
             Name = materialName,
+            BaseColorFactor = material?.Colors.TryGetValue("_Color", out var color) == true ? color : null,
             BaseColorPng = basePng,
             NormalPng = normalPng,
             MetallicRoughnessPng = metallicRoughnessPng,
