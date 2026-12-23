@@ -4,6 +4,10 @@ Extract meshes, textures and materials from Cities: Skylines `.crp` asset packag
 
 This is the continuation of [cities-skylines-crp-asset-importer](https://github.com/hot-hilux21/cities-skylines-crp-asset-importer).
 
+## Download
+
+Grab the single-file Windows executable from the [latest release](https://github.com/hot-hilux21/cities-skylines-crp-asset-importer/releases/latest) (`CRPConverter.exe`). It is self-contained - no .NET runtime needed.
+
 ## Features
 
 - **Mesh extraction** from the Unity-serialized mesh blobs inside `.crp` files (positions, UVs, normals, tangents, index buffer).
@@ -11,13 +15,13 @@ This is the continuation of [cities-skylines-crp-asset-importer](https://github.
 - **Material linking**: materials are matched to meshes through the CRP object graph (`GameObject -> MeshFilter/MeshRenderer`), and textures are matched to materials by their asset checksums.
 - **GLB export (recommended)**: one self-contained binary glTF per mesh with the material and every texture embedded (base color, normal, metallic/roughness, occlusion, emissive, alpha). glTF importers build the full node graph automatically.
 - **OBJ + MTL export**: mesh, MTL and all texture maps as sidecar PNG files.
-- **Avalonia UI** (cross-platform, dark theme): drag and drop, category selection, output folder picker, progress, log and texture thumbnails.
+- **Avalonia UI** (cross-platform, dark theme): drag and drop, category and per-asset selection, output folder picker, progress, log and texture thumbnails.
 - No external image libraries - DDS decoding and PNG encoding are implemented in the core.
 
 ## Requirements
 
-- **.NET 8 SDK** to build, **.NET 8 Desktop Runtime** to run.
-- Windows, Linux or macOS (Avalonia desktop UI).
+- **Prebuilt release:** Windows x64, nothing else to install.
+- **From source:** .NET 8 SDK. The UI runs on Windows, Linux or macOS.
 
 ## Build
 
