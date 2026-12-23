@@ -77,15 +77,28 @@ public class CRPConverter
                     if (!options.ExportPreviewTextures && IsPreviewTexture(textureAsset)) continue;
 
                     var extracted = DecodeTexture(textureAsset, textureCache);
+                    var usage = CrpAssetGraph.Classify(textureAsset.Name);
+                    var fileNameBase = UniqueName($"{usage}_{SanitizeName(textureAsset.Name)}", textureAsset.Checksum, usedTextureNames);
+
                     if (extracted == null)
                     {
-                        result.Warnings.Add($"Texture '{textureAsset.Name}' has no decodable image data.");
+                        var ddsOffset = textureAsset.RawData == null
+                            ? -1
+                            : TextureDecoder.FindSequence(textureAsset.RawData, Encoding.ASCII.GetBytes("DDS "), 0);
+                        if (ddsOffset >= 0)
+                        {
+                            var ddsPath = Path.Combine(texturesDir, fileNameBase + ".dds");
+                            File.WriteAllBytes(ddsPath, textureAsset.RawData![ddsOffset..]);
+                            result.Warnings.Add($"Texture '{textureAsset.Name}' uses an unsupported DDS format; saved as .dds");
+                        }
+                        else
+                        {
+                            result.Warnings.Add($"Texture '{textureAsset.Name}' has no decodable image data.");
+                        }
                         continue;
                     }
 
-                    var usage = CrpAssetGraph.Classify(textureAsset.Name);
-                    var fileName = UniqueName($"{usage}_{SanitizeName(textureAsset.Name)}", textureAsset.Checksum, usedTextureNames) + ".png";
-                    var path = Path.Combine(texturesDir, fileName);
+                    var path = Path.Combine(texturesDir, fileNameBase + ".png");
                     File.WriteAllBytes(path, extracted.PngBytes);
                     result.Textures.Add(new ExportedFile
                     {

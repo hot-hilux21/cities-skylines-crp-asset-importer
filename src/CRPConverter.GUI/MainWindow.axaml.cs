@@ -26,7 +26,16 @@ public partial class MainWindow : Window
         DropZone.AddHandler(DragDrop.DropEvent, OnDrop);
         BrowseOutputButton.Click += OnBrowseOutput;
         ConvertButton.Click += OnConvert;
+        OpenOutputButton.Click += OnOpenOutput;
         OutputBox.TextChanged += (_, _) => UpdateConvertButton();
+    }
+
+    private string? _lastOutputDirectory;
+
+    private void OnOpenOutput(object? sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_lastOutputDirectory) || !Directory.Exists(_lastOutputDirectory)) return;
+        Process.Start(new ProcessStartInfo { FileName = _lastOutputDirectory, UseShellExecute = true });
     }
 
     private async void OnDropZonePressed(object? sender, PointerPressedEventArgs e) => await PickCrpFile();
@@ -161,6 +170,8 @@ public partial class MainWindow : Window
 
             if (result.Success)
             {
+                _lastOutputDirectory = result.OutputDirectory;
+                OpenOutputButton.IsVisible = true;
                 StatusText.Text = $"Done - {result.Models.Count} models, {result.Textures.Count} textures";
                 AddLog($"Output: {result.OutputDirectory}");
                 LoadTexturePreviews(result.Textures);
