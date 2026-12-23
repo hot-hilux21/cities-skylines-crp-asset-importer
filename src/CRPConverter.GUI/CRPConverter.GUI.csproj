@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CRPConverter</AssemblyName>
+    <AssemblyTitle>CRP to OBJ Converter</AssemblyTitle>
+    <Product>CRP to OBJ Converter</Product>
+    <Description>Convert Cities Skylines CRP files to OBJ format</Description>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CRPConverter.Core\CRPConverter.Core.csproj" />
+  </ItemGroup>
+
+</Project>

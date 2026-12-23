@@ -1,0 +1,11 @@
+bin/
+obj/
+publish/
+test_output/
+.vs/
+*.user
+
+# Local test assets (Cities Skylines .crp packs) and scratch files
+1342078161_UK_road_signs_pack/
+crp-importer/
+Clipboard.png
