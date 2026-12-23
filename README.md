@@ -26,11 +26,15 @@ dotnet build CRPConverter.sln -c Release
 dotnet run --project src/CRPConverter.GUI -c Release
 ```
 
-Publish a standalone folder:
+Publish a single self-contained executable:
 
 ```bash
-dotnet publish src/CRPConverter.GUI/CRPConverter.GUI.csproj -c Release -r win-x64 --self-contained false -o publish
+dotnet publish src/CRPConverter.GUI/CRPConverter.GUI.csproj -c Release -r win-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true \
+  -p:DebugType=None -p:DebugSymbols=false -o publish
 ```
+
+A ready-made single executable (no .NET runtime required) is committed at `dist/CRPConverter.exe`.
 
 ## Usage
 
