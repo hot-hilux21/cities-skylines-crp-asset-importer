@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private bool _busy;
     private readonly List<CheckBox> _assetChecks = new();
 
-    public MainWindow()
+    public MainWindow(string? initialFile = null)
     {
         InitializeComponent();
 
@@ -32,6 +32,8 @@ public partial class MainWindow : Window
         SelectAllButton.Click += (_, _) => SetAllAssets(true);
         SelectNoneButton.Click += (_, _) => SetAllAssets(false);
         OutputBox.TextChanged += (_, _) => UpdateConvertButton();
+
+        if (!string.IsNullOrEmpty(initialFile)) SelectCrpFile(initialFile);
     }
 
     private string? _lastOutputDirectory;

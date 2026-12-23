@@ -11,7 +11,10 @@ public partial class App : Application
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-            desktop.MainWindow = new MainWindow();
+        {
+            var initialFile = desktop.Args?.FirstOrDefault(a => a.EndsWith(".crp", StringComparison.OrdinalIgnoreCase));
+            desktop.MainWindow = new MainWindow(initialFile);
+        }
 
         base.OnFrameworkInitializationCompleted();
     }

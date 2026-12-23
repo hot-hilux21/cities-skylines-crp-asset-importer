@@ -36,9 +36,11 @@ dotnet publish src/CRPConverter.GUI/CRPConverter.GUI.csproj -c Release -r win-x6
 
 1. Drop a `.crp` file on the window (or click the drop zone).
 2. Pick an output folder.
-3. Choose what to extract: meshes, textures, materials, other raw assets.
+3. Choose what to extract: meshes, textures, materials, other raw assets - or open **Choose individual assets** to deselect specific entries.
 4. Choose a format: **GLB** (recommended), **OBJ + MTL**, or both.
 5. Convert.
+
+You can also start it with a file: `CRPConverter.exe "path\to\asset.crp"`.
 
 ## Output
 
