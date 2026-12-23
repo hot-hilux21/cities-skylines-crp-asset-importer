@@ -184,7 +184,7 @@ public class CRPConverter
                 {
                     if (asset.RawData == null || asset.RawData.Length == 0) continue;
                     if (IsExcluded(options, asset)) continue;
-                    if (asset.Type is AssetType.StaticMesh or AssetType.Texture or AssetType.Material or AssetType.Object) continue;
+                    if (asset.Type is AssetType.StaticMesh or AssetType.Texture or AssetType.Material) continue;
                     DumpRaw(rawDir, asset, result, asset.Type.ToString());
                 }
             }
@@ -235,7 +235,9 @@ public class CRPConverter
     private GltfExporter.MaterialData? BuildGlbMaterial(CrpAssetGraph graph, List<TextureMap> maps,
         Dictionary<string, ExtractedTexture?> cache, ParsedMaterial? material)
     {
-        if (maps.Count == 0) return null;
+        var hasColor = material?.Colors.TryGetValue("_Color", out var parsedColor) == true;
+        if (maps.Count == 0 && !hasColor) return null;
+        var baseColorFactor = hasColor && material != null ? material.Colors["_Color"] : null;
 
         ExtractedTexture? diffuse = null, normalSource = null, specular = null, emissive = null, occlusion = null, alpha = null;
         foreach (var map in maps)
@@ -300,11 +302,11 @@ public class CRPConverter
         if (emissive?.Image != null && TextureProcessing.IsUniformBlack(emissive.Image))
             emissivePng = null;
 
-        var materialName = maps[0].Asset.Name;
+        var materialName = maps.Count > 0 ? maps[0].Asset.Name : material?.Name ?? "material";
         return new GltfExporter.MaterialData
         {
             Name = materialName,
-            BaseColorFactor = material?.Colors.TryGetValue("_Color", out var color) == true ? color : null,
+            BaseColorFactor = baseColorFactor,
             BaseColorPng = basePng,
             NormalPng = normalPng,
             MetallicRoughnessPng = metallicRoughnessPng,
@@ -407,11 +409,11 @@ public class CRPConverter
     private static void DumpRaw(string rawDir, AssetEntry asset, ConversionResult result, string kind)
     {
         var name = $"{kind}_{SanitizeName(asset.Name)}";
-        if (string.IsNullOrEmpty(asset.Name))
-        {
-            var suffix = string.IsNullOrEmpty(asset.Checksum) ? Guid.NewGuid().ToString("N")[..8] : asset.Checksum[..Math.Min(8, asset.Checksum.Length)];
-            name = $"{kind}_{suffix}";
-        }
+        if (string.IsNullOrEmpty(asset.Name)) name = kind;
+
+        if (!string.IsNullOrEmpty(asset.Checksum))
+            name += "_" + asset.Checksum[..Math.Min(8, asset.Checksum.Length)];
+
         var path = Path.Combine(rawDir, name + ".bin");
         File.WriteAllBytes(path, asset.RawData!);
         result.RawAssets.Add(new ExportedFile

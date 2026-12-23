@@ -19,7 +19,11 @@ public partial class MainWindow : Window
     private bool _busy;
     private readonly List<CheckBox> _assetChecks = new();
 
-    public MainWindow(string? initialFile = null)
+    public MainWindow() : this(null)
+    {
+    }
+
+    public MainWindow(string? initialFile)
     {
         InitializeComponent();
 
