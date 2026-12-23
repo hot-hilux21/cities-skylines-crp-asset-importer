@@ -1,378 +1,246 @@
-using System.IO;
 using System.Text;
 using CRPConverter.Core.Models;
 
 namespace CRPConverter.Core.Parsers;
 
+/// <summary>
+/// Parses the Unity-serialized mesh blob stored in a Cities Skylines CRP:
+/// [class string][name string][positionCount][positions][arrayCount + array]...
+/// [indexCount][indices], where arrays are UV (vec2), normals (vec3) and tangents (vec4).
+/// </summary>
 public class UnityMeshParser
 {
     public ParsedMesh ParseMesh(byte[] data, string name)
     {
         var mesh = new ParsedMesh { Name = name };
-        
-        if (data == null || data.Length < 100)
-            return mesh;
+        if (data == null || data.Length < 16) return mesh;
 
         try
         {
-            if (data[0] == 0x00)
+            var p = 0;
+            if (data[0] == 0)
             {
-                var className = ReadPascalString(data, 1);
-                mesh.ClassName = className;
+                p = 1;
+                mesh.ClassName = ReadPascalString(data, ref p);
             }
-            
-            if (ParseUnityMeshFixedFormat(data, mesh))
-            {
-                return mesh;
-            }
-            
-            if (ParseUnityMeshLegacy(data, mesh))
-            {
-                return mesh;
-            }
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Error parsing mesh '{name}': {ex.Message}");
-        }
 
-        if (mesh.Vertices.Count == 0)
+            var embeddedName = ReadPascalString(data, ref p);
+            if (!string.IsNullOrEmpty(embeddedName)) mesh.Name = embeddedName;
+
+            if (p + 4 > data.Length) return mesh;
+            var vertexCount = BitConverter.ToInt32(data, p);
+            p += 4;
+            if (!IsValidCount(vertexCount, p, 12, data.Length)) return mesh;
+
+            var vertices = new List<Vector3>(vertexCount);
+            for (var i = 0; i < vertexCount; i++, p += 12)
+                vertices.Add(new Vector3(
+                    BitConverter.ToSingle(data, p),
+                    BitConverter.ToSingle(data, p + 4),
+                    BitConverter.ToSingle(data, p + 8)));
+            mesh.Vertices = vertices;
+
+            var indexCountOffset = FindIndexCountOffset(data, p, vertexCount);
+            var arraysEnd = indexCountOffset >= 0 ? indexCountOffset : data.Length;
+
+            var uvs = new List<Vector2>();
+            var normals = new List<Vector3>();
+
+            ParseArrays(data, p, arraysEnd, uvs, normals);
+
+            mesh.UVs = uvs;
+            mesh.Normals = normals;
+
+            var indices = new List<int>();
+            if (indexCountOffset >= 0)
+            {
+                var indexCount = BitConverter.ToInt32(data, indexCountOffset);
+                var offset = indexCountOffset + 4;
+                for (var i = 0; i < indexCount && offset + 4 <= data.Length; i++, offset += 4)
+                {
+                    var index = BitConverter.ToInt32(data, offset);
+                    if (index >= 0 && index < vertexCount) indices.Add(index);
+                }
+            }
+
+            if (indices.Count >= 3)
+            {
+                mesh.SubMeshes.Add(new SubMesh { Index = 0, Triangles = indices });
+            }
+            else if (vertexCount >= 3)
+            {
+                var fan = new List<int>();
+                for (var i = 0; i < vertexCount; i++) fan.Add(i);
+                mesh.SubMeshes.Add(new SubMesh { Index = 0, Triangles = fan });
+            }
+
+            if (mesh.Normals.Count != mesh.Vertices.Count)
+                mesh.Normals = CalculateNormals(mesh.Vertices, mesh.SubMeshes.FirstOrDefault()?.Triangles ?? new List<int>());
+        }
+        catch
         {
-            GeneratePlaceholderMesh(mesh, data.Length);
+            // Leave whatever was parsed; the caller dumps raw data when the mesh is empty.
         }
 
         return mesh;
     }
 
-    private bool ParseUnityMeshFixedFormat(byte[] data, ParsedMesh mesh)
+    private static int FindIndexCountOffset(byte[] data, int start, int vertexCount)
     {
-        var headerStr = Encoding.UTF8.GetString(data.Take(Math.Min(100, data.Length)).ToArray());
-        if (!headerStr.Contains("UnityEngine.Mesh"))
-        {
-            return false;
-        }
-        
-        int vertexCount = 0;
-        int vertexDataOffset = 0;
-        
-        for (int offset = 0x50; offset < Math.Min(0x80, data.Length - 4); offset++)
-        {
-            if (data[offset] != 0x00 || data[offset + 1] != 0x00 || data[offset + 2] != 0x00 || data[offset + 3] != 0x00)
-            {
-                var count = BitConverter.ToInt32(data, offset);
-                if (count >= 3 && count <= 100000)
-                {
-                    var possibleDataOffset = offset + 4;
-                    if (possibleDataOffset + 12 <= data.Length)
-                    {
-                        var x = BitConverter.ToSingle(data, possibleDataOffset);
-                        var y = BitConverter.ToSingle(data, possibleDataOffset + 4);
-                        var z = BitConverter.ToSingle(data, possibleDataOffset + 8);
-                        
-                        if (Math.Abs(x) < 10000 && Math.Abs(y) < 10000 && Math.Abs(z) < 10000)
-                        {
-                            vertexCount = count;
-                            vertexDataOffset = possibleDataOffset;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        
-        if (vertexCount == 0 || vertexDataOffset == 0)
-        {
-            return false;
-        }
-        
-        var vertices = new List<Vector3>();
-        for (int i = 0; i < vertexCount; i++)
-        {
-            var x = BitConverter.ToSingle(data, vertexDataOffset + i * 12);
-            var y = BitConverter.ToSingle(data, vertexDataOffset + i * 12 + 4);
-            var z = BitConverter.ToSingle(data, vertexDataOffset + i * 12 + 8);
-            vertices.Add(new Vector3(x, y, z));
-        }
-        
-        if (vertices.Count == 0)
-        {
-            return false;
-        }
-        
-        mesh.Vertices = vertices;
-        
-        int normalCount = 0;
-        int normalDataOffset = 0;
-        
-        var afterVertices = vertexDataOffset + vertexCount * 12;
-        var normalSearchStart = afterVertices + 4;
-        
-        for (int offset = normalSearchStart; offset < Math.Min(normalSearchStart + 200, data.Length - 4); offset++)
-        {
-            if (data[offset] != 0x00 || data[offset + 1] != 0x00 || data[offset + 2] != 0x00 || data[offset + 3] != 0x00)
-            {
-                var count = BitConverter.ToInt32(data, offset);
-                if (count == vertexCount || count == vertexCount * 3)
-                {
-                    var possibleDataOffset = offset + 4;
-                    if (possibleDataOffset + 12 <= data.Length)
-                    {
-                        var x = BitConverter.ToSingle(data, possibleDataOffset);
-                        var y = BitConverter.ToSingle(data, possibleDataOffset + 4);
-                        var z = BitConverter.ToSingle(data, possibleDataOffset + 8);
-                        
-                        if (Math.Abs(x) <= 1.1f && Math.Abs(y) <= 1.1f && Math.Abs(z) <= 1.1f)
-                        {
-                            normalCount = count;
-                            normalDataOffset = possibleDataOffset;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-        
-        var normals = new List<Vector3>();
-        if (normalCount > 0 && normalDataOffset > 0)
-        {
-            for (int i = 0; i < normalCount; i++)
-            {
-                var x = BitConverter.ToSingle(data, normalDataOffset + i * 12);
-                var y = BitConverter.ToSingle(data, normalDataOffset + i * 12 + 4);
-                var z = BitConverter.ToSingle(data, normalDataOffset + i * 12 + 8);
-                normals.Add(new Vector3(x, y, z));
-            }
-            mesh.Normals = normals;
-        }
-        else
-        {
-            mesh.Normals = CalculateNormals(vertices, new List<int>());
-        }
-        
-        int uvCount = 0;
-        int uvDataOffset = 0;
-        
-        var afterNormals = normalCount > 0 ? normalDataOffset + normalCount * 12 : afterVertices + 100;
-        
-        for (int offset = afterNormals; offset < Math.Min(afterNormals + 3000, data.Length - 4); offset++)
+        for (var offset = start; offset + 4 <= data.Length; offset++)
         {
             var count = BitConverter.ToInt32(data, offset);
-            if (count >= 4 && count <= vertexCount && count < 20000)
+            if (count < 3 || count > 3_000_000 || count % 3 != 0) continue;
+            if ((long)offset + 4 + (long)count * 4 != data.Length) continue;
+
+            var valid = true;
+            for (var i = 0; i < Math.Min(count, 12); i++)
             {
-                var possibleDataOffset = offset + 4;
-                if (possibleDataOffset + 8 <= data.Length)
-                {
-                    var u = BitConverter.ToSingle(data, possibleDataOffset);
-                    var v = BitConverter.ToSingle(data, possibleDataOffset + 4);
-                    
-                    if (u >= 0 && u <= 1 && v >= 0 && v <= 1)
-                    {
-                        uvCount = count;
-                        uvDataOffset = possibleDataOffset;
-                        break;
-                    }
-                }
+                var index = BitConverter.ToInt32(data, offset + 4 + i * 4);
+                if (index < 0 || index >= vertexCount) { valid = false; break; }
             }
+            if (valid) return offset;
         }
-        
-        var uvs = new List<Vector2>();
-        if (uvCount > 0 && uvDataOffset > 0)
+        return -1;
+    }
+
+    /// <summary>
+    /// Consumes the array section by backtracking: each "count" may be a UV (vec2), normal (vec3),
+    /// tangent (vec4) or color array. The first assignment that reaches the index buffer wins.
+    /// </summary>
+    private static bool ParseArrays(byte[] data, int p, int end, List<Vector2> uvs, List<Vector3> normals)
+    {
+        if (p >= end - 16) return true; // trailing submesh metadata
+        if (p + 4 > end) return false;
+
+        var count = BitConverter.ToInt32(data, p);
+        p += 4;
+        if (count < 0 || count > 1_000_000) return false;
+        if (count == 0) return ParseArrays(data, p, end, uvs, normals);
+
+        var order = uvs.Count == 0
+            ? new[] { 8, 12, 16, 4 }
+            : normals.Count == 0
+                ? new[] { 12, 16, 8, 4 }
+                : new[] { 16, 12, 8, 4 };
+
+        foreach (var stride in order)
         {
-            for (int i = 0; i < uvCount; i++)
+            if ((long)p + (long)stride * count > end) continue;
+            if (ScoreStride(data, p, count, stride) < Math.Min(count, 8) * 0.75) continue;
+
+            var next = p + stride * count;
+            if (stride == 8 && uvs.Count == 0)
             {
-                var u = BitConverter.ToSingle(data, uvDataOffset + i * 8);
-                var v = BitConverter.ToSingle(data, uvDataOffset + i * 8 + 4);
-                uvs.Add(new Vector2(u, v));
+                for (var i = 0; i < count; i++)
+                    uvs.Add(new Vector2(BitConverter.ToSingle(data, p + i * 8), BitConverter.ToSingle(data, p + i * 8 + 4)));
+                if (ParseArrays(data, next, end, uvs, normals)) return true;
+                uvs.Clear();
             }
-            mesh.UVs = uvs;
-        }
-        
-        int triangleCount = 0;
-        int triangleDataOffset = 0;
-        
-        var triangleSearchStart = Math.Max(afterNormals + 100, data.Length - 100000);
-        
-        for (int offset = triangleSearchStart; offset < Math.Min(data.Length - 4, offset + 1000); offset++)
-        {
-            if (offset % 4 != 0) continue;
-            
-            var count = BitConverter.ToInt32(data, offset);
-            if (count >= 3 && count <= vertices.Count * 3 && count < 1000000)
+            else if (stride == 12 && normals.Count == 0)
             {
-                var possibleDataOffset = offset + 4;
-                if (possibleDataOffset + 12 <= data.Length)
-                {
-                    var i0 = BitConverter.ToInt32(data, possibleDataOffset);
-                    var i1 = BitConverter.ToInt32(data, possibleDataOffset + 4);
-                    var i2 = BitConverter.ToInt32(data, possibleDataOffset + 8);
-                    
-                    if (i0 >= 0 && i0 < vertices.Count && 
-                        i1 >= 0 && i1 < vertices.Count && 
-                        i2 >= 0 && i2 < vertices.Count)
-                    {
-                        triangleCount = count;
-                        triangleDataOffset = possibleDataOffset;
-                        break;
-                    }
-                }
+                for (var i = 0; i < count; i++)
+                    normals.Add(new Vector3(
+                        BitConverter.ToSingle(data, p + i * 12),
+                        BitConverter.ToSingle(data, p + i * 12 + 4),
+                        BitConverter.ToSingle(data, p + i * 12 + 8)));
+                if (ParseArrays(data, next, end, uvs, normals)) return true;
+                normals.Clear();
             }
-        }
-        
-        var triangles = new List<int>();
-        if (triangleCount > 0 && triangleDataOffset > 0)
-        {
-            for (int i = 0; i < triangleCount; i++)
+            else if (ParseArrays(data, next, end, uvs, normals))
             {
-                var idx = BitConverter.ToInt32(data, triangleDataOffset + i * 4);
-                if (idx >= 0 && idx < vertices.Count)
-                {
-                    triangles.Add(idx);
-                }
-            }
-            
-            if (triangles.Count > 0)
-            {
-                mesh.SubMeshes.Add(new SubMesh { Index = 0, Triangles = triangles });
                 return true;
             }
         }
-        
-        if (vertices.Count >= 3)
-        {
-            for (int i = 0; i < vertices.Count; i++)
-            {
-                triangles.Add(i);
-            }
-            mesh.SubMeshes.Add(new SubMesh { Index = 0, Triangles = triangles });
-        }
-        
-        return true;
-    }
 
-    private bool ParseUnityMeshLegacy(byte[] data, ParsedMesh mesh)
-    {
-        for (int offset = 50; offset < Math.Min(data.Length - 100, 500); offset++)
-        {
-            if (data[offset] != 0x00) continue;
-            
-            var possibleCount = BitConverter.ToInt32(data, offset);
-            if (possibleCount >= 8 && possibleCount <= 50000)
-            {
-                var dataOffset = offset + 4;
-                if (dataOffset + possibleCount * 12 <= data.Length)
-                {
-                    bool allValid = true;
-                    for (int i = 0; i < Math.Min(5, possibleCount); i++)
-                    {
-                        var x = BitConverter.ToSingle(data, dataOffset + i * 12);
-                        var y = BitConverter.ToSingle(data, dataOffset + i * 12 + 4);
-                        var z = BitConverter.ToSingle(data, dataOffset + i * 12 + 8);
-                        
-                        if (Math.Abs(x) > 100000 || Math.Abs(y) > 100000 || Math.Abs(z) > 100000)
-                        {
-                            allValid = false;
-                            break;
-                        }
-                    }
-                    
-                    if (allValid)
-                    {
-                        var vertices = new List<Vector3>();
-                        for (int i = 0; i < possibleCount; i++)
-                        {
-                            var x = BitConverter.ToSingle(data, dataOffset + i * 12);
-                            var y = BitConverter.ToSingle(data, dataOffset + i * 12 + 4);
-                            var z = BitConverter.ToSingle(data, dataOffset + i * 12 + 8);
-                            vertices.Add(new Vector3(x, y, z));
-                        }
-                        
-                        mesh.Vertices = vertices;
-                        mesh.Normals = CalculateNormals(vertices, new List<int>());
-                        
-                        var triangles = new List<int>();
-                        for (int i = 0; i < vertices.Count; i++)
-                        {
-                            triangles.Add(i);
-                        }
-                        mesh.SubMeshes.Add(new SubMesh { Index = 0, Triangles = triangles });
-                        
-                        return true;
-                    }
-                }
-            }
-        }
-        
         return false;
     }
 
+    private static double ScoreStride(byte[] data, int offset, int count, int stride)
+    {
+        var samples = Math.Min(count, 8);
+        var score = 0.0;
+
+        for (var i = 0; i < samples; i++)
+        {
+            var p = offset + i * stride;
+            switch (stride)
+            {
+                case 8:
+                {
+                    var u = BitConverter.ToSingle(data, p);
+                    var v = BitConverter.ToSingle(data, p + 4);
+                    if (IsFinite(u) && IsFinite(v) && u >= -0.5f && u <= 1.5f && v >= -0.5f && v <= 1.5f) score += 1.0;
+                    break;
+                }
+                case 12:
+                {
+                    var x = BitConverter.ToSingle(data, p);
+                    var y = BitConverter.ToSingle(data, p + 4);
+                    var z = BitConverter.ToSingle(data, p + 8);
+                    var length = MathF.Sqrt(x * x + y * y + z * z);
+                    if (IsFinite(x) && IsFinite(y) && IsFinite(z) && length > 0.5f && length < 1.5f) score += 1.0;
+                    break;
+                }
+                case 16:
+                {
+                    var x = BitConverter.ToSingle(data, p);
+                    var y = BitConverter.ToSingle(data, p + 4);
+                    var z = BitConverter.ToSingle(data, p + 8);
+                    var w = BitConverter.ToSingle(data, p + 12);
+                    var length = MathF.Sqrt(x * x + y * y + z * z);
+                    if (IsFinite(x) && IsFinite(y) && IsFinite(z) && IsFinite(w) &&
+                        length > 0.5f && length < 1.5f && Math.Abs(w) < 2f) score += 1.0;
+                    break;
+                }
+                case 4:
+                    score += 0.25; // colors are always "valid"; only use as a last resort
+                    break;
+            }
+        }
+
+        return score;
+    }
+
+    private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+    private static bool IsValidCount(int count, int offset, int stride, int length) =>
+        count > 0 && count < 4_000_000 && (long)offset + (long)count * stride <= length;
+
     private List<Vector3> CalculateNormals(List<Vector3> vertices, List<int> triangles)
     {
-        var normals = new List<Vector3>();
-        for (int i = 0; i < vertices.Count; i++)
+        var normals = Enumerable.Repeat(new Vector3(0, 0, 0), vertices.Count).ToList();
+        for (var i = 0; i + 2 < triangles.Count; i += 3)
         {
-            normals.Add(new Vector3(0, 1, 0));
+            var a = vertices[triangles[i]];
+            var b = vertices[triangles[i + 1]];
+            var c = vertices[triangles[i + 2]];
+            var nx = (b.Y - a.Y) * (c.Z - a.Z) - (b.Z - a.Z) * (c.Y - a.Y);
+            var ny = (b.Z - a.Z) * (c.X - a.X) - (b.X - a.X) * (c.Z - a.Z);
+            var nz = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+            normals[triangles[i]] = Add(normals[triangles[i]], nx, ny, nz);
+            normals[triangles[i + 1]] = Add(normals[triangles[i + 1]], nx, ny, nz);
+            normals[triangles[i + 2]] = Add(normals[triangles[i + 2]], nx, ny, nz);
+        }
+
+        for (var i = 0; i < normals.Count; i++)
+        {
+            var n = normals[i];
+            var length = MathF.Sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z);
+            normals[i] = length > 1e-6f ? new Vector3(n.X / length, n.Y / length, n.Z / length) : new Vector3(0, 0, 1);
         }
         return normals;
     }
 
-    private string ReadPascalString(byte[] data, int offset)
+    private static Vector3 Add(Vector3 v, float x, float y, float z) => new(v.X + x, v.Y + y, v.Z + z);
+
+    private string ReadPascalString(byte[] data, ref int offset)
     {
         if (offset >= data.Length) return "";
-        
-        int length = data[offset];
-        if (length > 127 || length < 1) return "";
-        
-        if (offset + 1 + length > data.Length)
-            length = data.Length - offset - 1;
-        
-        var sb = new StringBuilder();
-        for (int i = 0; i < length; i++)
-        {
-            var b = data[offset + 1 + i];
-            if (b >= 32 && b < 127)
-                sb.Append((char)b);
-            else
-                break;
-        }
-        return sb.ToString();
-    }
-
-    private void GeneratePlaceholderMesh(ParsedMesh mesh, int dataSize)
-    {
-        mesh.Vertices = new List<Vector3>
-        {
-            new Vector3(0, 0, 0),
-            new Vector3(1, 0, 0),
-            new Vector3(1, 1, 0),
-            new Vector3(0, 1, 0),
-            new Vector3(0, 0, 1),
-            new Vector3(1, 0, 1),
-            new Vector3(1, 1, 1),
-            new Vector3(0, 1, 1)
-        };
-        
-        mesh.Normals = new List<Vector3>
-        {
-            new Vector3(0, 0, -1),
-            new Vector3(0, 0, -1),
-            new Vector3(0, 0, -1),
-            new Vector3(0, 0, -1),
-            new Vector3(0, 0, 1),
-            new Vector3(0, 0, 1),
-            new Vector3(0, 0, 1),
-            new Vector3(0, 0, 1)
-        };
-        
-        var triangles = new List<int>
-        {
-            0, 1, 2, 0, 2, 3,
-            4, 5, 6, 4, 6, 7,
-            0, 4, 7, 0, 7, 3,
-            1, 5, 6, 1, 6, 2,
-            0, 1, 5, 0, 5, 4,
-            3, 2, 6, 3, 6, 7
-        };
-        
-        mesh.SubMeshes.Add(new SubMesh { Index = 0, Triangles = triangles });
+        var length = data[offset++];
+        if (length == 0 || offset + length > data.Length) return "";
+        var result = Encoding.UTF8.GetString(data, offset, length);
+        offset += length;
+        return result;
     }
 }

@@ -4,144 +4,101 @@ using CRPConverter.Core.Models;
 
 namespace CRPConverter.Core.Exporters;
 
+public sealed class ObjMaterial
+{
+    public string Name { get; init; } = "material";
+    public string? DiffuseFile { get; init; }
+    public string? NormalFile { get; init; }
+    public string? SpecularFile { get; init; }
+    public string? EmissiveFile { get; init; }
+    public string? OcclusionFile { get; init; }
+    public string? AlphaFile { get; init; }
+}
+
+/// <summary>OBJ + MTL export with every extracted map wired into the material.</summary>
 public class OBJExporter
 {
-    private int _vertexOffset = 0;
-    private int _normalOffset = 0;
-    private int _uvOffset = 0;
-
-    public string ExportMesh(ParsedMesh mesh, string outputPath, string baseName, string? textureName = null)
+    public string ExportMesh(ParsedMesh mesh, string outputPath, string baseName, ObjMaterial? material = null)
     {
         var objPath = Path.Combine(outputPath, $"{baseName}.obj");
         var mtlPath = Path.Combine(outputPath, $"{baseName}.mtl");
-
-        _vertexOffset = 0;
-        _normalOffset = 0;
-        _uvOffset = 0;
+        var hasUv = mesh.UVs.Count == mesh.Vertices.Count && mesh.UVs.Count > 0;
+        var hasNormals = mesh.Normals.Count == mesh.Vertices.Count && mesh.Normals.Count > 0;
 
         using (var writer = new StreamWriter(objPath, false, new UTF8Encoding(true)))
         {
-            writer.WriteLine("# CRP to OBJ Converter");
+            writer.WriteLine("# CRP Converter");
             writer.WriteLine($"# Mesh: {mesh.Name}");
-            writer.WriteLine($"# Vertices: {mesh.VertexCount}");
-            writer.WriteLine($"# Triangles: {mesh.TriangleCount}");
-            writer.WriteLine();
-            writer.WriteLine($"mtllib ./{baseName}.mtl");
-            writer.WriteLine();
+            writer.WriteLine($"# Vertices: {mesh.Vertices.Count}  Triangles: {mesh.TriangleCount}");
+            writer.WriteLine($"mtllib {baseName}.mtl");
 
-            writer.Write(GenerateMeshContent(mesh, baseName));
-        }
+            foreach (var v in mesh.Vertices)
+                writer.WriteLine($"v {v.X:F6} {v.Y:F6} {v.Z:F6}");
 
-        ExportMTL(mesh, mtlPath, baseName, textureName);
+            if (hasNormals)
+                foreach (var n in mesh.Normals)
+                    writer.WriteLine($"vn {n.X:F6} {n.Y:F6} {n.Z:F6}");
 
-        return objPath;
-    }
+            if (hasUv)
+                foreach (var uv in mesh.UVs)
+                    writer.WriteLine($"vt {uv.X:F6} {uv.Y:F6}");
 
-    private string GenerateMeshContent(ParsedMesh mesh, string baseName)
-    {
-        var sb = new StringBuilder();
-
-        sb.AppendLine($"g {SanitizeName(mesh.Name)}");
-
-        foreach (var vertex in mesh.Vertices)
-        {
-            sb.AppendLine($"v {vertex.X:F6} {vertex.Y:F6} {vertex.Z:F6}");
-        }
-
-        foreach (var normal in mesh.Normals)
-        {
-            sb.AppendLine($"vn {normal.X:F6} {normal.Y:F6} {normal.Z:F6}");
-        }
-
-        foreach (var uv in mesh.UVs)
-        {
-            sb.AppendLine($"vt {uv.X:F6} {uv.Y:F6}");
-        }
-
-        sb.AppendLine();
-        sb.AppendLine($"g {SanitizeName(mesh.Name)}_surface");
-
-        for (int subMeshIndex = 0; subMeshIndex < mesh.SubMeshes.Count; subMeshIndex++)
-        {
-            var subMesh = mesh.SubMeshes[subMeshIndex];
-            sb.AppendLine($"usemtl {baseName}_mat_{subMeshIndex}");
-
-            var triangles = subMesh.Triangles;
-            for (int i = 0; i < triangles.Count; i += 3)
+            for (var s = 0; s < Math.Max(1, mesh.SubMeshes.Count); s++)
             {
-                if (i + 2 < triangles.Count)
-                {
-                    var i1 = triangles[i] + 1 + _vertexOffset;
-                    var i2 = triangles[i + 1] + 1 + _vertexOffset;
-                    var i3 = triangles[i + 2] + 1 + _vertexOffset;
+                var subMesh = s < mesh.SubMeshes.Count ? mesh.SubMeshes[s] : null;
+                var materialName = material?.Name ?? "material";
+                writer.WriteLine($"usemtl {SanitizeName(materialName)}_{s}");
+                writer.WriteLine($"g {SanitizeName(mesh.Name)}_{s}");
 
-                    if (mesh.Normals.Count > 0 && mesh.UVs.Count > 0)
-                    {
-                        sb.AppendLine($"f {i1}/{i1}/{i1} {i2}/{i2}/{i2} {i3}/{i3}/{i3}");
-                    }
-                    else if (mesh.UVs.Count > 0)
-                    {
-                        sb.AppendLine($"f {i1}/{i1} {i2}/{i2} {i3}/{i3}");
-                    }
-                    else if (mesh.Normals.Count > 0)
-                    {
-                        sb.AppendLine($"f {i1}//{i1} {i2}//{i2} {i3}//{i3}");
-                    }
-                    else
-                    {
-                        sb.AppendLine($"f {i1} {i2} {i3}");
-                    }
+                if (subMesh == null) continue;
+                var triangles = subMesh.Triangles;
+                for (var i = 0; i + 2 < triangles.Count; i += 3)
+                {
+                    var a = triangles[i] + 1;
+                    var b = triangles[i + 1] + 1;
+                    var c = triangles[i + 2] + 1;
+                    writer.WriteLine(hasUv && hasNormals
+                        ? $"f {a}/{a}/{a} {b}/{b}/{b} {c}/{c}/{c}"
+                        : hasUv
+                            ? $"f {a}/{a} {b}/{b} {c}/{c}"
+                            : hasNormals
+                                ? $"f {a}//{a} {b}//{b} {c}//{c}"
+                                : $"f {a} {b} {c}");
                 }
             }
         }
 
-        _vertexOffset += mesh.Vertices.Count;
-        _normalOffset += mesh.Normals.Count;
-        _uvOffset += mesh.UVs.Count;
-
-        return sb.ToString();
+        ExportMtl(mtlPath, baseName, material);
+        return objPath;
     }
 
-    private void ExportMTL(ParsedMesh mesh, string mtlPath, string baseName, string? textureName = null)
+    private static void ExportMtl(string mtlPath, string baseName, ObjMaterial? material)
     {
         using var writer = new StreamWriter(mtlPath, false, new UTF8Encoding(true));
+        writer.WriteLine("# CRP Converter material");
+        writer.WriteLine($"newmtl {SanitizeName(material?.Name ?? baseName)}_0");
+        writer.WriteLine("Ka 1.0 1.0 1.0");
+        writer.WriteLine("Kd 1.0 1.0 1.0");
+        writer.WriteLine("Ks 0.5 0.5 0.5");
+        writer.WriteLine("Ns 100.0");
+        writer.WriteLine("d 1.0");
+        writer.WriteLine("illum 2");
 
-        writer.WriteLine("# MTL Material File");
-        writer.WriteLine("# Generated by CRP to OBJ Converter");
-        writer.WriteLine();
-
-        for (int i = 0; i < Math.Max(1, mesh.SubMeshes.Count); i++)
-        {
-            writer.WriteLine($"newmtl {baseName}_mat_{i}");
-            writer.WriteLine("Ka 0.8 0.8 0.8");
-            writer.WriteLine("Kd 1.0 1.0 1.0");
-            writer.WriteLine("Ks 0.5 0.5 0.5");
-            writer.WriteLine("Ns 100.0");
-            writer.WriteLine("d 1.0");
-            writer.WriteLine("illum 2");
-            
-            if (!string.IsNullOrEmpty(textureName) && mesh.UVs.Count > 0)
-            {
-                writer.WriteLine($"map_Kd ./{textureName}");
-            }
-            
-            writer.WriteLine();
-        }
+        if (material?.DiffuseFile != null) writer.WriteLine($"map_Kd {material.DiffuseFile}");
+        if (material?.NormalFile != null) writer.WriteLine($"map_Bump -bm 1.0 {material.NormalFile}");
+        if (material?.SpecularFile != null) writer.WriteLine($"map_Ks {material.SpecularFile}");
+        if (material?.EmissiveFile != null) writer.WriteLine($"map_Ke {material.EmissiveFile}");
+        if (material?.OcclusionFile != null) writer.WriteLine($"map_Ka {material.OcclusionFile}");
+        if (material?.AlphaFile != null) writer.WriteLine($"map_d {material.AlphaFile}");
     }
 
-    private string SanitizeName(string name)
+    private static string SanitizeName(string name)
     {
         if (string.IsNullOrEmpty(name)) return "mesh";
-        
         var invalid = Path.GetInvalidFileNameChars();
         var sb = new StringBuilder();
-        
-        foreach (var c in name)
-        {
-            sb.Append(invalid.Contains(c) ? '_' : c);
-        }
-        
+        foreach (var c in name) sb.Append(invalid.Contains(c) ? '_' : c);
         var result = sb.ToString().Replace(" ", "_");
-        return result.Length > 50 ? result.Substring(0, 50) : result;
+        return result.Length > 50 ? result[..50] : result;
     }
 }

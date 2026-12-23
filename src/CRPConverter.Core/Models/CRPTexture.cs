@@ -21,12 +21,3 @@ public enum TextureFormat
     RGB24,
     RGBA32
 }
-
-public class ParsedMaterial
-{
-    public string Name { get; set; } = "";
-    public string? MainTextureName { get; set; }
-    public string? NormalMapName { get; set; }
-    public string? DecalTextureName { get; set; }
-    public float[]? Color { get; set; }
-}

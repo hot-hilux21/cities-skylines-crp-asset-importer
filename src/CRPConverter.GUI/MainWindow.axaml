@@ -1,0 +1,137 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CRPConverter.GUI.MainWindow"
+        Title="CRP Converter"
+        Width="1180" Height="760"
+        MinWidth="900" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="#0E1014"
+        Foreground="#E6E9EF">
+
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="#161A21" />
+            <Setter Property="BorderBrush" Value="#232A36" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="16" />
+        </Style>
+        <Style Selector="TextBlock.h1">
+            <Setter Property="FontSize" Value="26" />
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="TextBlock.caption">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#7D8798" />
+        </Style>
+        <Style Selector="Button.accent">
+            <Setter Property="Background" Value="#2F81F7" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Height" Value="44" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="#4A94FF" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*" Margin="24">
+        <StackPanel Spacing="2">
+            <TextBlock Text="CRP Converter" Classes="h1" />
+            <TextBlock Text="Cities: Skylines .crp assets to glTF / OBJ with fully linked materials"
+                       Foreground="#8B93A1" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="440,*" Margin="0,20,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="14">
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="INPUT ASSET" Classes="caption" />
+                            <Border x:Name="DropZone"
+                                    Background="#10131A"
+                                    BorderBrush="#2A3140"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="18"
+                                    Cursor="Hand"
+                                    DragDrop.AllowDrop="True">
+                                <StackPanel Spacing="4">
+                                    <TextBlock x:Name="DropTitle" Text="Drop a .crp file here"
+                                               FontSize="15" FontWeight="SemiBold"
+                                               HorizontalAlignment="Center" />
+                                    <TextBlock Text="or click to browse" Foreground="#8B93A1"
+                                               HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock x:Name="FileInfoText" Text="No file selected"
+                                       Foreground="#8B93A1" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="OUTPUT FOLDER" Classes="caption" />
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="OutputBox" Watermark="Choose a folder..." />
+                                <Button Grid.Column="1" x:Name="BrowseOutputButton" Content="Browse"
+                                        Margin="8,0,0,0" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="EXTRACT" Classes="caption" />
+                            <CheckBox x:Name="MeshesCheck" Content="Meshes (models)" IsChecked="True" />
+                            <CheckBox x:Name="TexturesCheck" Content="Textures (PNG)" IsChecked="True" />
+                            <CheckBox x:Name="MaterialsCheck" Content="Materials (textures embedded in models)" IsChecked="True" />
+                            <CheckBox x:Name="OtherCheck" Content="Other assets (raw)" />
+                            <CheckBox x:Name="PreviewTexturesCheck" Content="Include Steam preview images" IsChecked="True" />
+                            <Separator Margin="0,4" />
+                            <TextBlock Text="MODEL FORMAT" Classes="caption" />
+                            <ComboBox x:Name="FormatCombo" SelectedIndex="0" HorizontalAlignment="Stretch">
+                                <ComboBoxItem Content="GLB - glTF binary (recommended)" />
+                                <ComboBoxItem Content="OBJ + MTL" />
+                                <ComboBoxItem Content="Both" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Button x:Name="ConvertButton" Classes="accent" Content="Convert" IsEnabled="False" />
+                    <ProgressBar x:Name="ConversionProgress" Height="6" Minimum="0" Maximum="100" Value="0" />
+                    <TextBlock x:Name="StatusText" Text="Ready" Foreground="#8B93A1"
+                               TextWrapping="Wrap" Margin="0,0,0,8" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <Grid Grid.Column="1" RowDefinitions="*,Auto" Margin="16,0,0,0">
+                <Border Classes="card">
+                    <Grid RowDefinitions="Auto,*">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="TEXTURE PREVIEW" Classes="caption" />
+                            <TextBlock x:Name="PreviewCountText" Grid.Column="1" Text=""
+                                       Foreground="#7D8798" FontSize="11" />
+                        </Grid>
+                        <ScrollViewer Grid.Row="1" Margin="0,10,0,0">
+                            <WrapPanel x:Name="TexturePanel" />
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
+
+                <Border Classes="card" Grid.Row="1" Height="220" Margin="0,14,0,0">
+                    <Grid RowDefinitions="Auto,*">
+                        <TextBlock Text="LOG" Classes="caption" />
+                        <ListBox x:Name="LogList" Grid.Row="1" Background="Transparent"
+                                 BorderThickness="0" Margin="0,8,0,0"
+                                 FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>
