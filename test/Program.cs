@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using CRPConverter.Core;
+using CRPConverter.Core.Exporters;
+using CRPConverter.Core.Models;
 using CRPConverter.Core.Parsers;
 using CRPConverter.Core.Textures;
 
@@ -64,8 +66,12 @@ switch (command)
         break;
     }
 
+    case "selftest":
+        SelfTest();
+        break;
+
     default:
-        Console.WriteLine("usage: inspect|convert|textures ...");
+        Console.WriteLine("usage: inspect|convert|textures|selftest ...");
         break;
 }
 
@@ -103,4 +109,80 @@ static string Sanitize(string name)
     var invalid = Path.GetInvalidFileNameChars();
     var result = new string(name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
     return result.Length > 60 ? result[..60] : result;
+}
+
+static void SelfTest()
+{
+    var failures = 0;
+    void Check(bool condition, string name)
+    {
+        Console.WriteLine((condition ? "PASS  " : "FAIL  ") + name);
+        if (!condition) failures++;
+    }
+
+    // PNG encoder
+    var rgba = new byte[] { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255 };
+    var png = PngEncoder.Encode(rgba, 2, 2);
+    Check(png.Length > 20 && png[0] == 0x89 && png[1] == 0x50 && png[2] == 0x4E && png[3] == 0x47, "PNG signature");
+    Check(PngEncoder.TryReadPngSize(png) == (2, 2), "PNG dimensions");
+
+    // DDS BC1/DXT1 (4x4, red endpoints)
+    var dds = new byte[128 + 8];
+    BitConverter.GetBytes(0x20534444u).CopyTo(dds, 0);
+    BitConverter.GetBytes(124u).CopyTo(dds, 4);
+    BitConverter.GetBytes(0x00081007u).CopyTo(dds, 8);
+    BitConverter.GetBytes(4).CopyTo(dds, 12);   // height
+    BitConverter.GetBytes(4).CopyTo(dds, 16);   // width
+    BitConverter.GetBytes(1u).CopyTo(dds, 28);  // mips
+    BitConverter.GetBytes(32u).CopyTo(dds, 76); // pixel format size
+    BitConverter.GetBytes(4u).CopyTo(dds, 80);  // DDPF_FOURCC
+    BitConverter.GetBytes(0x31545844u).CopyTo(dds, 84); // "DXT1"
+    dds[128] = 0x00; dds[129] = 0xF8; // color0 = red (565)
+    dds[130] = 0x1F; dds[131] = 0x00; // color1 = blue (565)
+    var decoded = DdsDecoder.Decode(dds);
+    Check(decoded is { Width: 4, Height: 4 }, "DDS dimensions");
+    Check(decoded != null && decoded.Rgba[0] == 255 && decoded.Rgba[1] == 0 && decoded.Rgba[2] == 0, "DDS BC1 decode");
+
+    // Mesh layout: positions, empty array, UVs, normals, tangents, metadata, indices
+    using var ms = new MemoryStream();
+    using var writer = new BinaryWriter(ms);
+    writer.Write((byte)0);
+    WritePascal(writer, "UnityEngine.Mesh, test");
+    WritePascal(writer, "Tri");
+    writer.Write(3);
+    for (var i = 0; i < 3; i++) { writer.Write((float)i); writer.Write((float)i); writer.Write(0f); }
+    writer.Write(0);
+    writer.Write(3);
+    for (var i = 0; i < 3; i++) { writer.Write(i * 0.5f); writer.Write(i * 0.5f); }
+    writer.Write(3);
+    for (var i = 0; i < 3; i++) { writer.Write(0f); writer.Write(0f); writer.Write(1f); }
+    writer.Write(0);
+    writer.Write(0); writer.Write(0); writer.Write(1); // submesh metadata
+    writer.Write(3); writer.Write(0); writer.Write(1); writer.Write(2);
+    writer.Flush();
+
+    var parsed = new UnityMeshParser().ParseMesh(ms.ToArray(), "Tri");
+    Check(parsed.Vertices.Count == 3 && parsed.UVs.Count == 3 && parsed.Normals.Count == 3, "mesh arrays");
+    Check(parsed.SubMeshes.Count == 1 && parsed.SubMeshes[0].Triangles.Count == 3, "mesh triangles");
+
+    // GLB container
+    var dir = Path.Combine(Path.GetTempPath(), "crp_selftest_" + Guid.NewGuid().ToString("N"));
+    var glb = GltfExporter.Export(dir, "tri", parsed, null);
+    var bytes = File.ReadAllBytes(glb);
+    Check(bytes.Length > 20 && bytes[0] == (byte)'g' && bytes[1] == (byte)'l' && bytes[2] == (byte)'T' && bytes[3] == (byte)'F', "GLB magic");
+    Directory.Delete(dir, true);
+
+    if (failures > 0)
+    {
+        Console.WriteLine($"{failures} check(s) failed");
+        Environment.Exit(1);
+    }
+    Console.WriteLine("All checks passed.");
+}
+
+static void WritePascal(BinaryWriter writer, string value)
+{
+    var bytes = Encoding.UTF8.GetBytes(value);
+    writer.Write((byte)bytes.Length);
+    writer.Write(bytes);
 }

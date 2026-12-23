@@ -107,6 +107,8 @@ public static class DdsDecoder
                 return null;
             }
 
+            FlipVertically(rgba, width, height);
+
             return new DecodedImage { Width = width, Height = height, Rgba = rgba, SourceFormat = formatName };
         }
         catch
@@ -313,5 +315,20 @@ public static class DdsDecoder
         var max = mask >> shift;
         var v = (value & mask) >> shift;
         return (byte)(v * 255 / max);
+    }
+
+    /// <summary>Unity stores DDS data bottom-up; flip to the top-down orientation PNG/glTF expect.</summary>
+    private static void FlipVertically(byte[] rgba, int width, int height)
+    {
+        var stride = width * 4;
+        var row = new byte[stride];
+        for (var y = 0; y < height / 2; y++)
+        {
+            var top = y * stride;
+            var bottom = (height - 1 - y) * stride;
+            Buffer.BlockCopy(rgba, top, row, 0, stride);
+            Buffer.BlockCopy(rgba, bottom, rgba, top, stride);
+            Buffer.BlockCopy(row, 0, rgba, bottom, stride);
+        }
     }
 }

@@ -77,6 +77,7 @@ The test project doubles as a command line tool:
 dotnet run --project test -- inspect <file.crp> [--dump <dir>]
 dotnet run --project test -- convert <file.crp> <outputDir> [glb|obj|both]
 dotnet run --project test -- textures <file.crp> <outputDir>
+dotnet run --project test -- selftest
 ```
 
 ## Known limitations

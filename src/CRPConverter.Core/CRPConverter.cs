@@ -30,6 +30,7 @@ public sealed class ConversionOptions
     public ExportContent Content { get; set; } = ExportContent.Meshes | ExportContent.Textures | ExportContent.Materials;
     public ModelFormat Format { get; set; } = ModelFormat.Glb;
     public bool ExportPreviewTextures { get; set; } = true;
+    public ISet<string>? ExcludedChecksums { get; set; }
 }
 
 public class CRPConverter
@@ -74,6 +75,7 @@ public class CRPConverter
                 foreach (var textureAsset in graph.Textures)
                 {
                     index++;
+                    if (IsExcluded(options, textureAsset)) continue;
                     if (!options.ExportPreviewTextures && IsPreviewTexture(textureAsset)) continue;
 
                     var extracted = DecodeTexture(textureAsset, textureCache);
@@ -120,6 +122,7 @@ public class CRPConverter
                 foreach (var meshAsset in graph.Meshes)
                 {
                     if (meshAsset.RawData == null || meshAsset.RawData.Length == 0) continue;
+                    if (IsExcluded(options, meshAsset)) continue;
 
                     var parsedMesh = _meshParser.ParseMesh(meshAsset.RawData, meshAsset.Name);
                     if (parsedMesh.Vertices.Count == 0)
@@ -133,7 +136,7 @@ public class CRPConverter
                     var material = options.Content.HasFlag(ExportContent.Materials)
                         ? graph.GetMaterialForMesh(meshAsset)
                         : null;
-                    var maps = ResolveTextureMaps(graph, meshAsset, material);
+                    var maps = ResolveTextureMaps(graph, meshAsset, material, options);
 
                     var baseName = BuildModelName(projectName, index, parsedMesh, meshAsset);
                     try
@@ -180,6 +183,7 @@ public class CRPConverter
                 foreach (var asset in crpFile.Header.Assets)
                 {
                     if (asset.RawData == null || asset.RawData.Length == 0) continue;
+                    if (IsExcluded(options, asset)) continue;
                     if (asset.Type is AssetType.StaticMesh or AssetType.Texture or AssetType.Material or AssetType.Object) continue;
                     DumpRaw(rawDir, asset, result, asset.Type.ToString());
                 }
@@ -198,24 +202,35 @@ public class CRPConverter
         return result;
     }
 
-    private List<TextureMap> ResolveTextureMaps(CrpAssetGraph graph, AssetEntry mesh, ParsedMaterial? material)
+    private List<TextureMap> ResolveTextureMaps(CrpAssetGraph graph, AssetEntry mesh, ParsedMaterial? material,
+        ConversionOptions options)
     {
         var maps = new List<TextureMap>();
 
         if (material != null)
         {
             foreach (var (property, asset) in graph.GetTextureMaps(material))
+            {
+                if (IsExcluded(options, asset)) continue;
                 maps.Add(new TextureMap(property, CrpAssetGraph.Classify(property + " " + asset.Name), asset));
+            }
         }
 
         if (maps.Count == 0)
         {
             foreach (var asset in graph.GetFallbackTextures(mesh))
+            {
+                if (IsExcluded(options, asset)) continue;
                 maps.Add(new TextureMap("", CrpAssetGraph.Classify(asset.Name), asset));
+            }
         }
 
         return maps;
     }
+
+    private static bool IsExcluded(ConversionOptions options, AssetEntry asset) =>
+        !string.IsNullOrEmpty(asset.Checksum) &&
+        options.ExcludedChecksums?.Contains(asset.Checksum) == true;
 
     private GltfExporter.MaterialData? BuildGlbMaterial(CrpAssetGraph graph, List<TextureMap> maps,
         Dictionary<string, ExtractedTexture?> cache)

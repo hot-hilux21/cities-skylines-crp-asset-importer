@@ -99,6 +99,17 @@
                                 <ComboBoxItem Content="OBJ + MTL" />
                                 <ComboBoxItem Content="Both" />
                             </ComboBox>
+                            <Expander Header="Choose individual assets" IsExpanded="False" Margin="0,4,0,0">
+                                <StackPanel Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button x:Name="SelectAllButton" Content="All" FontSize="11" Padding="10,3" />
+                                        <Button x:Name="SelectNoneButton" Content="None" FontSize="11" Padding="10,3" />
+                                    </StackPanel>
+                                    <ScrollViewer Height="200">
+                                        <StackPanel x:Name="AssetPanel" Spacing="2" />
+                                    </ScrollViewer>
+                                </StackPanel>
+                            </Expander>
                         </StackPanel>
                     </Border>
 

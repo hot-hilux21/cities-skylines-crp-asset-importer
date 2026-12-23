@@ -7,6 +7,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CRPConverter.Core;
+using CRPConverter.Core.Models;
 using CRPConverter.Core.Parsers;
 using CoreConverter = CRPConverter.Core.CRPConverter;
 
@@ -16,6 +17,7 @@ public partial class MainWindow : Window
 {
     private string? _selectedCrpPath;
     private bool _busy;
+    private readonly List<CheckBox> _assetChecks = new();
 
     public MainWindow()
     {
@@ -27,6 +29,8 @@ public partial class MainWindow : Window
         BrowseOutputButton.Click += OnBrowseOutput;
         ConvertButton.Click += OnConvert;
         OpenOutputButton.Click += OnOpenOutput;
+        SelectAllButton.Click += (_, _) => SetAllAssets(true);
+        SelectNoneButton.Click += (_, _) => SetAllAssets(false);
         OutputBox.TextChanged += (_, _) => UpdateConvertButton();
     }
 
@@ -62,7 +66,7 @@ public partial class MainWindow : Window
             FileTypeFilter = new[]
             {
                 new FilePickerFileType("Cities: Skylines asset") { Patterns = new[] { "*.crp" } },
-                new FilePickerFileType("All files") { Patterns = new[] { "*" } }
+                new FilePickerFileType("All files") { Patterns = new[] { "*.*" } }
             }
         });
 
@@ -85,6 +89,7 @@ public partial class MainWindow : Window
             var textures = parser.GetTextures(crp).Count();
             var materials = parser.GetMaterials(crp).Count();
             FileInfoText.Text = $"{meshes} meshes · {textures} textures · {materials} materials · {crp.Header.Assets.Count} assets";
+            PopulateAssetList(crp);
             AddLog($"Loaded {Path.GetFileName(path)}");
         }
         catch (Exception ex)
@@ -107,6 +112,34 @@ public partial class MainWindow : Window
         OutputBox.Text = path;
         UpdateConvertButton();
     }
+
+    private void PopulateAssetList(CRPFile crp)
+    {
+        AssetPanel.Children.Clear();
+        _assetChecks.Clear();
+
+        foreach (var asset in crp.Header.Assets)
+        {
+            var checkbox = new CheckBox
+            {
+                Content = $"{asset.Type}  {Shorten(asset.Name, 64)}",
+                IsChecked = true,
+                FontSize = 12,
+                Tag = asset.Checksum
+            };
+            ToolTip.SetTip(checkbox, asset.Name);
+            AssetPanel.Children.Add(checkbox);
+            _assetChecks.Add(checkbox);
+        }
+    }
+
+    private void SetAllAssets(bool selected)
+    {
+        foreach (var checkbox in _assetChecks) checkbox.IsChecked = selected;
+    }
+
+    private static string Shorten(string value, int max) =>
+        string.IsNullOrEmpty(value) ? "(unnamed)" : value.Length <= max ? value : value[..max] + "…";
 
     private void UpdateConvertButton()
     {
@@ -144,6 +177,12 @@ public partial class MainWindow : Window
             Format = format,
             ExportPreviewTextures = PreviewTexturesCheck.IsChecked == true
         };
+
+        var excluded = _assetChecks
+            .Where(c => c.IsChecked != true && c.Tag is string checksum && !string.IsNullOrEmpty(checksum))
+            .Select(c => (string)c.Tag!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (excluded.Count > 0) options.ExcludedChecksums = excluded;
 
         SetBusy(true);
         LogList.Items.Clear();

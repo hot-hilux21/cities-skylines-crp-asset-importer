@@ -170,7 +170,7 @@ public class UnityMeshParser
                 {
                     var u = BitConverter.ToSingle(data, p);
                     var v = BitConverter.ToSingle(data, p + 4);
-                    if (IsFinite(u) && IsFinite(v) && u >= -0.5f && u <= 1.5f && v >= -0.5f && v <= 1.5f) score += 1.0;
+                    if (IsFinite(u) && IsFinite(v) && u >= -16f && u <= 16f && v >= -16f && v <= 16f) score += 1.0;
                     break;
                 }
                 case 12:

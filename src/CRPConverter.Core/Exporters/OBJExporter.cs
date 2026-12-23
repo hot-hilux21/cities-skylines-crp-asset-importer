@@ -68,28 +68,33 @@ public class OBJExporter
             }
         }
 
-        ExportMtl(mtlPath, baseName, material);
+        ExportMtl(mtlPath, baseName, material, Math.Max(1, mesh.SubMeshes.Count));
         return objPath;
     }
 
-    private static void ExportMtl(string mtlPath, string baseName, ObjMaterial? material)
+    private static void ExportMtl(string mtlPath, string baseName, ObjMaterial? material, int subMeshCount)
     {
         using var writer = new StreamWriter(mtlPath, false, new UTF8Encoding(true));
         writer.WriteLine("# CRP Converter material");
-        writer.WriteLine($"newmtl {SanitizeName(material?.Name ?? baseName)}_0");
-        writer.WriteLine("Ka 1.0 1.0 1.0");
-        writer.WriteLine("Kd 1.0 1.0 1.0");
-        writer.WriteLine("Ks 0.5 0.5 0.5");
-        writer.WriteLine("Ns 100.0");
-        writer.WriteLine("d 1.0");
-        writer.WriteLine("illum 2");
 
-        if (material?.DiffuseFile != null) writer.WriteLine($"map_Kd {material.DiffuseFile}");
-        if (material?.NormalFile != null) writer.WriteLine($"map_Bump -bm 1.0 {material.NormalFile}");
-        if (material?.SpecularFile != null) writer.WriteLine($"map_Ks {material.SpecularFile}");
-        if (material?.EmissiveFile != null) writer.WriteLine($"map_Ke {material.EmissiveFile}");
-        if (material?.OcclusionFile != null) writer.WriteLine($"map_Ka {material.OcclusionFile}");
-        if (material?.AlphaFile != null) writer.WriteLine($"map_d {material.AlphaFile}");
+        for (var i = 0; i < subMeshCount; i++)
+        {
+            writer.WriteLine($"newmtl {SanitizeName(material?.Name ?? baseName)}_{i}");
+            writer.WriteLine("Ka 1.0 1.0 1.0");
+            writer.WriteLine("Kd 1.0 1.0 1.0");
+            writer.WriteLine("Ks 0.5 0.5 0.5");
+            writer.WriteLine("Ns 100.0");
+            writer.WriteLine("d 1.0");
+            writer.WriteLine("illum 2");
+
+            if (material?.DiffuseFile != null) writer.WriteLine($"map_Kd {material.DiffuseFile}");
+            if (material?.NormalFile != null) writer.WriteLine($"map_Bump -bm 1.0 {material.NormalFile}");
+            if (material?.SpecularFile != null) writer.WriteLine($"map_Ks {material.SpecularFile}");
+            if (material?.EmissiveFile != null) writer.WriteLine($"map_Ke {material.EmissiveFile}");
+            if (material?.OcclusionFile != null) writer.WriteLine($"map_Ka {material.OcclusionFile}");
+            if (material?.AlphaFile != null) writer.WriteLine($"map_d {material.AlphaFile}");
+            writer.WriteLine();
+        }
     }
 
     private static string SanitizeName(string name)
